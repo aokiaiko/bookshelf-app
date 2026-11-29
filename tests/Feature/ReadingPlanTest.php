@@ -6,7 +6,9 @@ use App\Enums\ReadingPlanStatus;
 use App\Models\Book;
 use App\Models\ReadingPlan;
 use App\Models\User;
+use App\Notifications\ReadingPlanReminder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use RuntimeException;
 use Tests\TestCase;
 
 class ReadingPlanTest extends TestCase
@@ -651,13 +653,20 @@ class ReadingPlanTest extends TestCase
         ]);
     }
 
-    public function test_owner_can_delete_reading_plan_successfully(): void
+    public function test_deleting_reading_plan_also_deletes_notifications(): void
     {
         $user = User::factory()->create();
 
         $readingPlan = ReadingPlan::factory()->create([
             'user_id' => $user->id,
         ]);
+
+        $user->notify(new ReadingPlanReminder(
+            $readingPlan,
+            'three_days_before'
+        ));
+
+        $notification = $user->notifications()->firstOrFail();
 
         $response = $this->actingAs($user)
             ->delete(route('reading-plans.destroy', $readingPlan));
@@ -667,6 +676,10 @@ class ReadingPlanTest extends TestCase
 
         $this->assertDatabaseMissing('reading_plans', [
             'id' => $readingPlan->id,
+        ]);
+
+        $this->assertDatabaseMissing('notifications', [
+            'id' => $notification->id,
         ]);
 
         $this->assertDatabaseHas('books', [
@@ -705,6 +718,119 @@ class ReadingPlanTest extends TestCase
         $this->assertDatabaseMissing('reading_plans', [
             'id' => $readingPlan->id,
         ]);
+    }
+
+    public function test_deleting_reading_plan_does_not_delete_other_notifications(): void
+    {
+        $user = User::factory()->create();
+
+        $readingPlanA = ReadingPlan::factory()->create([
+            'user_id' => $user->id,
+        ]);
+
+        $readingPlanB = ReadingPlan::factory()->create([
+            'user_id' => $user->id,
+        ]);
+
+        $user->notify(new ReadingPlanReminder(
+            $readingPlanA,
+            'three_days_before'
+        ));
+
+        $user->notify(new ReadingPlanReminder(
+            $readingPlanB,
+            'three_days_before'
+        ));
+
+        $notificationA = $user->notifications()
+            ->where('data->reading_plan_id', $readingPlanA->id)
+            ->firstOrFail();
+
+        $notificationB = $user->notifications()
+            ->where('data->reading_plan_id', $readingPlanB->id)
+            ->firstOrFail();
+
+        $response = $this->actingAs($user)
+            ->delete(route('reading-plans.destroy', $readingPlanA));
+
+        $response->assertRedirect(route('reading-plans.index'));
+
+        $this->assertDatabaseMissing('reading_plans', [
+            'id' => $readingPlanA->id,
+        ]);
+
+        $this->assertDatabaseMissing('notifications', [
+            'id' => $notificationA->id,
+        ]);
+
+        $this->assertDatabaseHas('reading_plans', [
+            'id' => $readingPlanB->id,
+        ]);
+
+        $this->assertDatabaseHas('notifications', [
+            'id' => $notificationB->id,
+        ]);
+    }
+
+    public function test_owner_can_delete_reading_plan_without_notifications(): void
+    {
+        $user = User::factory()->create();
+
+        $readingPlan = ReadingPlan::factory()->create([
+            'user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->delete(route('reading-plans.destroy', $readingPlan));
+
+        $response->assertRedirect(route('reading-plans.index'));
+
+        $this->assertDatabaseMissing('reading_plans', [
+            'id' => $readingPlan->id,
+        ]);
+
+        $this->assertDatabaseHas('books', [
+            'id' => $readingPlan->book->id,
+        ]);
+    }
+
+    public function test_reading_plan_deletion_is_rolled_back_on_failure(): void
+    {
+        $user = User::factory()->create();
+
+        $readingPlan = ReadingPlan::factory()->create([
+            'user_id' => $user->id,
+        ]);
+
+        $user->notify(new ReadingPlanReminder(
+            $readingPlan,
+            'three_days_before'
+        ));
+
+        $notification = $user->notifications()->firstOrFail();
+
+        ReadingPlan::deleting(function () {
+            throw new RuntimeException('読書計画の削除に失敗しました。');
+        });
+
+        $this->withoutExceptionHandling();
+
+        try {
+            $this->actingAs($user)
+                ->delete(route('reading-plans.destroy', $readingPlan));
+
+            $this->fail('例外が発生しませんでした。');
+        } catch (RuntimeException $e) {
+            $this->assertSame('読書計画の削除に失敗しました。', $e->getMessage());
+
+            $this->assertDatabaseHas('reading_plans', [
+                'id' => $readingPlan->id,
+            ]);
+
+            $this->assertDatabaseHas('notifications', [
+                'id' => $notification->id,
+            ]);
+        }
     }
 
     public function test_owner_can_complete_reading_plan(): void
