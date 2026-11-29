@@ -25,7 +25,7 @@ class ReadingPlanController extends Controller
     {
         $status = $request->input('status');
 
-        $query = Auth::user()->readingPlans();
+        $query = Auth::user()->readingPlans()->with('book');
 
         if ($status) {
             $query->where('status', $status);
