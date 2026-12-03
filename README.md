@@ -120,7 +120,7 @@ sail npm run dev
 
 ## 使用技術
 
-- PHP 8.5.12
+- PHP 8.5.13
 - Laravel 10.50.3
 - MySQL 8.4.13
 - Docker / Laravel Sail
