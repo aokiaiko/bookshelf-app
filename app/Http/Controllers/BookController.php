@@ -140,16 +140,11 @@ class BookController extends Controller
         $this->authorize('update', $book);
 
         DB::transaction(function () use ($request, $book) {
-            $book->update([
-                'title' => $request->title,
-                'author' => $request->author,
-                'isbn' => $request->isbn,
-                'published_date' => $request->published_date,
-                'description' => $request->description,
-                'image_url' => $request->image_url,
-            ]);
+            $validated = $request->validated();
+            $bookData = collect($validated)->except('genres')->toArray();
+            $book->update($bookData);
 
-            $book->genres()->sync($request->genres);
+            $book->genres()->sync($validated['genres']);
         });
 
         return redirect()
