@@ -88,17 +88,11 @@ class BookController extends Controller
     public function store(BookRequest $request): RedirectResponse
     {
         $book = DB::transaction(function () use ($request) {
-            $book = Book::create([
-                'title' => $request->title,
-                'author' => $request->author,
-                'isbn' => $request->isbn,
-                'published_date' => $request->published_date,
-                'description' => $request->description,
-                'image_url' => $request->image_url,
-                'user_id' => auth()->id(),
-            ]);
+            $validated = $request->validated();
+            $bookData = collect($validated)->except('genres')->toArray();
+            $book = $request->user()->books()->create($bookData);
 
-            $book->genres()->sync($request->genres);
+            $book->genres()->sync($validated['genres']);
 
             return $book;
         });
