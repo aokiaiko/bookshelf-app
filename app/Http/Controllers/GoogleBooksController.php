@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\GoogleBooksRequest;
 use App\Services\GoogleBooksService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Validator;
 use RuntimeException;
 
 class GoogleBooksController extends Controller
@@ -15,25 +15,10 @@ class GoogleBooksController extends Controller
      * ISBNから書籍情報を取得する。
      */
     public function search(
-        string $isbn,
-        GoogleBooksService $service
+        GoogleBooksRequest $request,
+        GoogleBooksService $service,
+        string $isbn
     ): JsonResponse {
-        $validator = Validator::make(
-            ['isbn' => $isbn],
-            [
-                'isbn' => ['size:13'],
-            ],
-            [
-                'isbn.size' => 'ISBNは13桁で入力してください。',
-            ]
-        );
-
-        if ($validator->fails()) {
-            return response()->json([
-                'error' => $validator->errors()->first('isbn'),
-            ], 422);
-        }
-
         try {
             $bookData = $service->search($isbn);
 
