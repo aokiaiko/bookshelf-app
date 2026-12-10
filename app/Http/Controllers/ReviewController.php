@@ -19,11 +19,10 @@ class ReviewController extends Controller
      */
     public function store(ReviewRequest $request, Book $book): RedirectResponse
     {
-        Review::create([
+        $book->reviews()->create([
+            'user_id' => auth()->id(),
             'rating' => $request->rating,
             'comment' => $request->comment,
-            'user_id' => auth()->id(),
-            'book_id' => $book->id,
         ]);
 
         return redirect()
